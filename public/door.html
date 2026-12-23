@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Door simulator | InnPilot</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="brand"><b>InnPilot</b> by ChanakyAI</p>
+        <h1>Door simulator</h1>
+        <p id="sub">Stands in for a real smart lock. <a href="/staff">Staff dashboard</a></p>
+      </div>
+    </header>
+    <main>
+      <div class="small stack">
+        <div class="two">
+          <label>Room<input id="room" value="101" maxlength="10" /></label
+          ><label>People walking in<select id="people"></select></label>
+        </div>
+        <div class="lock">
+          <div id="led"></div>
+          <div id="pad" aria-label="PIN entered"></div>
+          <div class="keys" id="keys"></div>
+          <button id="scan" hidden>Scan guest QR code</button>
+        </div>
+        <p id="msg" role="status">Type a PIN and press Open.</p>
+      </div>
+    </main>
+    <script type="module" src="/door.js"></script>
+  </body>
+</html>

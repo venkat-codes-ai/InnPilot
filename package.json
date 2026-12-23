@@ -1,0 +1,22 @@
+{
+  "name": "innpilot",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "wrangler d1 migrations apply innpilot-db --local",
+    "dev": "wrangler dev",
+    "test": "node --test",
+    "deploy": "wrangler d1 migrations apply innpilot-db --remote && wrangler deploy",
+    "format": "prettier --write .",
+    "check": "prettier --check . && eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "wrangler": "^4.177.0"
+  },
+  "description": "Self check-in for motels: guests get a QR code and PIN that open their room only during the stay."
+}

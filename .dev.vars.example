@@ -1,0 +1,5 @@
+# Copy this file to .dev.vars and change all three values.
+# .dev.vars is ignored by Git. Never upload it.
+APP_KEY="change-me-to-a-long-random-text-of-32-or-more-characters"
+SETUP_KEY="change-me-setup-key"
+DOOR_KEY="change-me-to-another-long-random-text"
