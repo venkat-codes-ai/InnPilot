@@ -396,3 +396,72 @@ summary {
   gap: 32px;
   padding-top: 14px;
 }
+
+ol {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
+a {
+  color: var(--act);
+}
+.demo {
+  margin-top: 34px;
+  border-top: 1.5px solid var(--line);
+  padding-top: 24px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 20px;
+  padding-top: 10px;
+}
+.tile {
+  display: grid;
+}
+.tile b {
+  font-size: 34px;
+  line-height: 1.2;
+}
+.chart {
+  overflow-x: auto;
+}
+.chart svg {
+  display: block;
+  width: 100%;
+  min-width: 560px;
+  max-width: 900px;
+  height: auto;
+}
+.chart line {
+  stroke: var(--line);
+}
+.chart text {
+  fill: var(--dim);
+  font-size: 13px;
+  text-anchor: middle;
+}
+.chart .tick {
+  text-anchor: end;
+}
+.chart .now {
+  fill: var(--ink);
+  font-weight: 700;
+}
+.bar path {
+  fill: light-dark(#0c7f8b, #4fb3bd);
+}
+.bar:hover path,
+.bar:focus path {
+  fill: var(--act);
+}
+.hit {
+  fill: transparent;
+}
+#report details summary {
+  font-size: 16px;
+}
+.plain-table {
+  max-width: 560px;
+}

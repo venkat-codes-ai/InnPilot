@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { getPlatformProxy } from 'wrangler';
 import { cleanup } from '../src/cleanup.js';
+import { resetDemo } from '../src/demo.js';
 import app from '../src/index.js';
 import { localTime } from '../src/dates.js';
 
@@ -386,4 +387,68 @@ test('a new password signs out other devices, and removed staff lose access', as
   assert.equal((await act({ do: 'nostaff', staff: team.find((x) => x.user === 'desk').id })).code, 200);
   assert.equal((await call('GET', 'staff/state', null, mine)).code, 401);
   ip = 0;
+});
+
+test('demo visitors can look around but not change settings', async () => {
+  ip = 'visitor';
+  const r = await call('POST', 'staff/demo', {});
+  assert.equal(r.code, 200);
+  const demo = { Cookie: r.cookie.split(';')[0] };
+  const s = await call('GET', 'staff/state', null, demo);
+  assert.deepEqual([s.me.role, s.team, s.facts], ['demo', undefined, undefined]);
+  const post = (path, body) => call('POST', path, body, demo);
+  for (const x of [
+    { do: 'rules', age: 18, adults: 2, kids: 2, keep: 30 },
+    { do: 'fact', topic: 'A', words: 'b', text: 'c' },
+    { do: 'nofact', topic: 'Pets' },
+    { do: 'nostaff', staff: 1 },
+  ])
+    assert.equal((await post('staff/action', x)).code, 403);
+  assert.equal((await post('staff/users', { user: 'pal', password: 'another long password' })).code, 403);
+  assert.equal((await post('staff/password', { old: '', password: 'another long password' })).code, 403);
+  for (const password of ['', 'demo'])
+    assert.equal((await call('POST', 'staff/login', { user: 'Demo visitor', password })).code, 401);
+  const live = { ...env, DEMO_MODE: 'off' };
+  assert.equal((await call('POST', 'staff/demo', {}, {}, live)).code, 403);
+  assert.equal((await call('GET', 'staff/state', null, demo, live)).code, 401);
+  ip = 0;
+});
+test('the daily reset clears visitors data, once a day and only in demo mode', async () => {
+  const { link } = await book({ name: 'Visitor Name', date: '2027-08-01' });
+  assert.equal(await resetDemo({ ...env, DEMO_MODE: 'off' }), false);
+  assert.equal((await call('GET', 'guest', null, guest(link))).name, 'Visitor Name');
+  assert.equal(await resetDemo(env), true);
+  assert.equal(await resetDemo(env), false);
+  assert.equal((await call('GET', 'guest', null, guest(link))).code, 404);
+  const s = await asStaff('GET', 'staff/state');
+  assert.equal(s.me.user, 'owner');
+  assert.equal(s.clock, 0);
+  assert.equal(s.bookings.filter((b) => b.src === 'Sample').length, s.bookings.length);
+  assert.ok(s.bookings.some((b) => b.st === 'help') && s.bookings.some((b) => b.st === 'key'));
+  assert.equal(s.questions.length, 1);
+  const { nights, total } = await asStaff('GET', 'staff/report');
+  assert.ok(nights.slice(0, 7).every((n) => n.rooms > 0 && n.rooms <= total));
+  assert.ok(!JSON.stringify(s.log).includes('Visitor Name'));
+});
+test('the report counts nights and income, without cancelled bookings', async () => {
+  assert.equal((await call('GET', 'staff/report')).code, 401);
+  await env.DB.batch(['questions', 'bookings'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await book({ nights: 3 });
+  await book({ nights: 1, type: '2 beds' });
+  await book({ nights: 2, name: 'Not Coming' });
+  const { bookings } = await asStaff('GET', 'staff/state');
+  await act({ do: 'cancel', id: bookings.find((b) => b.name === 'Not Coming').id });
+  const r = await asStaff('GET', 'staff/report');
+  assert.equal(r.nights.length, 14);
+  assert.equal(r.nights[7].date, r.today);
+  assert.deepEqual(
+    r.nights.slice(6, 11).map((n) => [n.rooms, n.income]),
+    [
+      [0, 0],
+      [2, 17800],
+      [1, 7900],
+      [1, 7900],
+      [0, 0],
+    ],
+  );
 });

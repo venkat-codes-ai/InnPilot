@@ -1,5 +1,5 @@
 // Staff passwords and login sessions.
-import { SESSION, enc, need, hex, random, sha, same, text, one, run } from './util.js';
+import { SESSION, enc, need, hex, random, sha, same, text, one, run, demo } from './util.js';
 
 export async function hashPassword(password, salt) {
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -41,12 +41,14 @@ export async function startSession(env, id, secure) {
 export const cookie = (req) => /(?:^|;\s*)staff=([0-9a-f]{64})/.exec(req.headers.get('Cookie') || '')?.[1];
 export async function whoIs(env, req) {
   const c = cookie(req);
-  return c
-    ? one(
+  const me = c
+    ? await one(
         env,
         'SELECT s.id, s.user, s.role FROM sessions x JOIN staff s ON s.id = x.staff_id WHERE x.hash = ? AND x.ends > ?',
         await sha(c),
         Date.now(),
       )
     : null;
+  // demo sessions stop working as soon as demo mode is turned off
+  return me?.role === 'demo' && !demo(env) ? null : me;
 }

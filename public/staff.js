@@ -1,3 +1,4 @@
+import { reportHtml, reportTips } from './report.js';
 import { $, api, bookingFields, esc, readBooking, when } from './common.js';
 const app = $('app'),
   names = {
@@ -19,10 +20,10 @@ const btn = (t, d) => `<button data-act="${esc(JSON.stringify(d))}">${t}</button
 async function login() {
   clearInterval(timer);
   last = '';
-  const { setup } = await api('staff/ready');
+  const { setup, demo } = await api('staff/ready');
   $('sub').textContent = setup ? 'Create the first owner account.' : 'Please sign in.';
   app.innerHTML = `<form class="small" data-form="${setup ? 'setup' : 'login'}">${setup ? '<label>Setup key (from your settings file)<input name="key" type="password" required autocomplete="off"></label>' : ''}
-    <label>Username<input name="user" required maxlength="40" autocomplete="username" autocapitalize="none"></label><label>Password${setup ? ' (12 or more characters)' : ''}<input name="password" type="password" required autocomplete="${setup ? 'new' : 'current'}-password"></label><button class="main">${setup ? 'Create owner account' : 'Sign in'}</button></form>`;
+    <label>Username<input name="user" required maxlength="40" autocomplete="username" autocapitalize="none"></label><label>Password${setup ? ' (12 or more characters)' : ''}<input name="password" type="password" required autocomplete="${setup ? 'new' : 'current'}-password"></label><button class="main">${setup ? 'Create owner account' : 'Sign in'}</button></form>${demo ? '<div class="small stack demo"><h2>Just looking?</h2><p>Open the dashboard with sample guests. Everyone shares this demo, so use made-up details only. It resets every day.</p><button data-form="demo">Explore the demo</button></div>' : ''}`;
 }
 async function frame() {
   // fixed parts: drawn once so forms keep their text
@@ -33,13 +34,16 @@ async function frame() {
     <div class="duo"><div><h2>Activity log</h2><ul id="log" tabindex="0" aria-label="Activity log"></ul></div><div class="stack">
     <h2>Add a booking</h2><form data-form="bookings">${bookingFields(info)}<label>Booked through<input name="src" value="Travel site" maxlength="40"></label><button class="main">Add booking</button></form>
 </div></div>
+    <details id="report"><summary>Reports</summary><div class="stack" id="numbers"></div></details>
     <details><summary>Settings</summary><div class="cards">${
       s.me.role === 'owner'
         ? `<section class="stack"><h2>Rules</h2><form data-form="rules"><label>Minimum age<input name="age" type="number" min="18" max="25" value="${s.rules.age}"></label><label>Maximum adults<input name="adults" type="number" min="1" max="6" value="${s.rules.adults}"></label><label>Maximum kids<input name="kids" type="number" min="0" max="6" value="${s.rules.kids}"></label><label>Days to keep guest details after a stay<input name="keep" type="number" min="1" max="730" value="${s.rules.keep}"></label><button>Save rules</button></form></section>
     <section class="stack"><h2>Assistant answers</h2><p class="dim">${s.ai ? 'AI is on. It answers only from this list.' : 'AI is off. Guests get the saved answer that matches their words.'}</p><form data-form="fact"><label>Topic<input name="topic" maxlength="40" required placeholder="Pool"></label><label>Words guests may use<input name="words" maxlength="200" required placeholder="pool swim swimming"></label><label>Answer<input name="text" maxlength="300" required placeholder="The pool is open from 9 AM to 8 PM."></label><button>Save answer</button></form><ul class="plain" id="facts"></ul></section>
     <section class="stack"><h2>Staff accounts</h2><form data-form="users"><label>Username<input name="user" maxlength="40" required autocomplete="off" autocapitalize="none"></label><label>Password (12 or more characters)<input name="password" type="password" required autocomplete="new-password"></label><button>Add staff account</button></form><ul class="plain" id="team"></ul></section>`
         : ''
-    }<section class="stack"><h2>Change my password</h2><form data-form="password"><label>Current password<input name="old" type="password" required autocomplete="current-password"></label><label>New password (12 or more characters)<input name="password" type="password" required autocomplete="new-password"></label><button>Change password</button><p id="done" class="good" role="status"></p></form></section></div></details></div>`;
+    }${s.me.role === 'demo' ? '<p>The owner can change rules, assistant answers and staff accounts here. The demo account can only look at the rest of the dashboard and use it.</p>' : `<section class="stack"><h2>Change my password</h2><form data-form="password"><label>Current password<input name="old" type="password" required autocomplete="current-password"></label><label>New password (12 or more characters)<input name="password" type="password" required autocomplete="new-password"></label><button>Change password</button><p id="done" class="good" role="status"></p></form></section>`}</div></details></div>`;
+  $('report').addEventListener('toggle', () => loadReport().catch(fail));
+  reportTips($('numbers'));
   $('sub').textContent = `Signed in as ${s.me.user}.`;
   draw(s);
   clearInterval(timer);
@@ -125,6 +129,9 @@ function drawQuestions(list, tz) {
   }
   for (const el of old.values()) el.remove();
 }
+async function loadReport() {
+  if ($('report').open) $('numbers').innerHTML = reportHtml(await api('staff/report'));
+}
 async function refresh() {
   try {
     draw(await api('staff/state'));
@@ -150,6 +157,10 @@ app.addEventListener('click', async (e) => {
   fail();
   b.disabled = true;
   try {
+    if (b.dataset.form === 'demo') {
+      await api('staff/demo', {});
+      return await frame();
+    }
     if (b.dataset.form) {
       await api('staff/logout', {});
       return await login();

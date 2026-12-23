@@ -5,6 +5,7 @@ try {
   info = await api('info');
   form.innerHTML = `${info.demo ? '<p class="bad">Demo only. Use made-up details. No real payment is taken.</p>' : ''}${bookingFields(info)}
     <p class="dim">The main guest must be ${info.rules.age} or older.</p><div class="total"><span>Total before tax</span><span id="total"></span></div><p id="err" class="bad" role="alert"></p><button class="main">Pay with sample card</button>`;
+  $('tour').hidden = !info.demo;
   const total = () =>
     ($('total').textContent =
       '$' + (info.types.find((t) => t.name === form.type.value).price / 100) * form.nights.value);

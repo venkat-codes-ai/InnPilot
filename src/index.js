@@ -3,8 +3,10 @@ import { ask, openQuestions } from './assistant.js';
 import { hashPassword, newStaff, changePassword, startSession, cookie, whoIs } from './auth.js';
 import { cleanup } from './cleanup.js';
 import { localDate } from './dates.js';
+import { demoStaff, resetDemo } from './demo.js';
 import { openDoor } from './door.js';
 import { guestBooking, guestView } from './guest.js';
+import { report } from './report.js';
 import { sweep, finish, addBooking } from './rooms.js';
 import { staffAction } from './staff.js';
 import {
@@ -55,7 +57,7 @@ async function api(req, env) {
     secure = url.protocol === 'https:';
 
   if (at === 'GET info') {
-    const { clock, keep, ...rules } = await settings(env);
+    const { clock, keep, reset, ...rules } = await settings(env);
     return json({
       rules,
       types: await all(env, 'SELECT name, price FROM types ORDER BY price'),
@@ -119,11 +121,15 @@ async function api(req, env) {
     );
     const r = await one(
       env,
-      "INSERT INTO staff (user, salt, hash, role) SELECT ?, ?, ?, 'owner' WHERE NOT EXISTS (SELECT 1 FROM staff) RETURNING id",
+      "INSERT INTO staff (user, salt, hash, role) SELECT ?, ?, ?, 'owner' WHERE NOT EXISTS (SELECT 1 FROM staff WHERE role = 'owner') RETURNING id",
       ...(await newStaff(d)),
     );
     need(r, 409, 'The owner account already exists. Please sign in.');
     return json({ ok: true }, 201, await startSession(env, r.id, secure));
+  }
+  if (at === 'POST staff/demo') {
+    await limit(env, 'demo:' + ip, 20, HOUR);
+    return json({ ok: true }, 200, await startSession(env, await demoStaff(env), secure));
   }
   if (at === 'POST staff/login') {
     const user = text(d.user, 40).toLowerCase(),
@@ -147,7 +153,8 @@ async function api(req, env) {
     );
     return json(await openDoor(env, d));
   }
-  if (at === 'GET staff/ready') return json({ setup: !(await one(env, 'SELECT 1 FROM staff')) });
+  if (at === 'GET staff/ready')
+    return json({ setup: !(await one(env, "SELECT 1 FROM staff WHERE role = 'owner'")), demo: demo(env) });
   if (path.startsWith('staff/')) {
     const me = await whoIs(env, req);
     need(me, 401, 'Please sign in.');
@@ -157,7 +164,9 @@ async function api(req, env) {
         'Set-Cookie': 'staff=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0',
       });
     }
+    if (at === 'GET staff/report') return json(await report(env));
     if (at === 'POST staff/password') {
+      need(me.role !== 'demo', 403, 'The demo account has no password.');
       await limit(env, 'password:' + me.id, 5, HOUR / 4);
       await changePassword(env, me, d);
       await note(env, await timeNow(env), me.user, 'Changed their password.');
@@ -183,7 +192,7 @@ async function api(req, env) {
     }
     if (at === 'GET staff/state') {
       const now = await sweep(env),
-        { clock, ...rules } = await settings(env);
+        { clock, reset, ...rules } = await settings(env);
       return json({
         me,
         now,
@@ -225,5 +234,6 @@ export default {
   async scheduled(event, env) {
     await sweep(env);
     await cleanup(env);
+    await resetDemo(env);
   },
 };
