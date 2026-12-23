@@ -1,5 +1,7 @@
 // InnPilot server: receives every request and sends it to the right part.
-import { hashPassword, newStaff, startSession, cookie, whoIs } from './auth.js';
+import { ask, openQuestions } from './assistant.js';
+import { hashPassword, newStaff, changePassword, startSession, cookie, whoIs } from './auth.js';
+import { cleanup } from './cleanup.js';
 import { localDate } from './dates.js';
 import { openDoor } from './door.js';
 import { guestBooking, guestView } from './guest.js';
@@ -53,7 +55,7 @@ async function api(req, env) {
     secure = url.protocol === 'https:';
 
   if (at === 'GET info') {
-    const { clock, ...rules } = await settings(env);
+    const { clock, keep, ...rules } = await settings(env);
     return json({
       rules,
       types: await all(env, 'SELECT name, price FROM types ORDER BY price'),
@@ -103,7 +105,8 @@ async function api(req, env) {
     } else if (at === 'POST guest/checkout') {
       need(b.st === 'key', 409, 'There is no active stay.');
       await finish(env, b, t, 'Guest', `${b.name} checked out of room ${b.room}.`);
-    } else need(at === 'GET guest', 404, 'Not found.');
+    } else if (at === 'POST guest/ask') await ask(env, b, d, t);
+    else need(at === 'GET guest', 404, 'Not found.');
     return json(await guestView(env, b.id));
   }
   if (at === 'POST staff/setup') {
@@ -154,6 +157,12 @@ async function api(req, env) {
         'Set-Cookie': 'staff=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0',
       });
     }
+    if (at === 'POST staff/password') {
+      await limit(env, 'password:' + me.id, 5, HOUR / 4);
+      await changePassword(env, me, d);
+      await note(env, await timeNow(env), me.user, 'Changed their password.');
+      return json({ ok: true }, 200, await startSession(env, me.id, secure));
+    }
     if (at === 'POST staff/action') return json(await staffAction(env, me, d));
     if (at === 'POST staff/bookings')
       return json(await addBooking(env, d, text(d.src, 40) || 'Staff', me.user), 201);
@@ -188,6 +197,12 @@ async function api(req, env) {
           `SELECT id, name, src, type, adults, kids, starts, ends, st, why, young, room, over FROM bookings WHERE st IN ${OPEN} OR ends > ? ORDER BY starts, id LIMIT 200`,
           now - 48 * HOUR,
         ),
+        questions: await openQuestions(env),
+        ai: Boolean(env.AI),
+        ...(me.role === 'owner' && {
+          facts: await all(env, 'SELECT * FROM facts ORDER BY topic'),
+          team: await all(env, 'SELECT id, user, role FROM staff ORDER BY user'),
+        }),
         log: await all(env, 'SELECT at, who, text FROM log ORDER BY id DESC LIMIT 60'),
       });
     }
@@ -209,5 +224,6 @@ export default {
   },
   async scheduled(event, env) {
     await sweep(env);
+    await cleanup(env);
   },
 };

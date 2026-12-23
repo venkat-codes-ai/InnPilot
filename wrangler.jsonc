@@ -7,9 +7,12 @@
     // Replace database_id when you put the project online (see README).
     { "binding": "DB", "database_name": "innpilot-db", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],
-  // Every 10 minutes: end finished stays and give clean rooms to waiting guests.
+  // Guest assistant: remove the // on the next line when you put the project online, to use Cloudflare's AI.
+  // "ai": { "binding": "AI" },
+  // Every 10 minutes: end finished stays, give clean rooms to waiting guests and delete old guest details.
   "triggers": { "crons": ["*/10 * * * *"] },
   "vars": {
+    "AI_MODEL": "@cf/ibm-granite/granite-4.0-h-micro",
     "TIMEZONE": "America/New_York",
     // "on" allows sample payments, sample ID checks and the test clock. Never use it for real guests.
     "DEMO_MODE": "on"

@@ -20,6 +20,7 @@ Motel guests often book and pay online, then still wait at the front desk to sho
 | Passes an ID and age check | Refuses early and expired codes | Helps guests who fail a check |
 | Signs the guest card | Locks after 5 wrong tries | Replaces codes and checks guests out |
 | Gets a room number and code | Reports extra people | Reads the activity log |
+| Asks the assistant a question | | Replies when the assistant can't help |
 
 ![Staff dashboard](docs/dashboard.png)
 
@@ -48,6 +49,26 @@ stateDiagram-v2
   Checked_out --> [*]
 ```
 
+## Guest assistant
+
+![Guest chat with the assistant](docs/assistant.png)
+
+```mermaid
+flowchart TD
+  Q[Guest question] --> U{Sounds like an emergency?}
+  U -- yes --> E[Fixed answer: call 911<br>Staff alerted, AI skipped]
+  U -- no --> A{Answer in the motel's saved facts?}
+  A -- yes --> R[Short answer]
+  A -- no --> S[Sent to staff, reply appears in the chat]
+```
+
+- The owner writes the facts on the dashboard. The AI is told to use only those and to pass everything else to staff.
+- The server does not send the AI the guest's name, email, room number, PIN or QR code.
+- The AI can't change a booking or open a door. It only returns text.
+- If the AI is off or fails, the server matches the question to a saved answer by its words, so the project also runs without an AI account.
+
+AI is off by default. The section on putting it online shows how to turn it on. The AI path is tested with a stand-in model, not yet with the live one.
+
 ## Problems I focused on
 
 | Problem | Solution |
@@ -58,12 +79,16 @@ stateDiagram-v2
 | Someone sends many PIN guesses at once | Each try is counted before the code is checked |
 | Someone guesses staff passwords | Passwords are hashed with PBKDF2, and login tries are limited |
 | Another website sends requests as a signed-in user | Strict cookies, origin checks and a content security policy |
+| A guest tries to trick the AI into revealing a door code | The AI never receives codes and has no tools |
+| Old guest details pile up | Names, emails and questions are deleted automatically after 30 days, or a time the owner chooses |
+| A staff password leaks | Changing it signs out every other device |
 | Checkout time shifts with daylight saving | Times are calculated in the motel's own time zone |
 
 ## Built with
 
 - **Server:** JavaScript on Cloudflare Workers
 - **Database:** Cloudflare D1 (SQLite)
+- **AI:** Cloudflare Workers AI (optional)
 - **Pages:** HTML, CSS and JavaScript, without a framework
 - **Quality:** Node.js test runner, ESLint, Prettier and GitHub Actions
 
@@ -100,7 +125,7 @@ npm test
 npm run check
 ```
 
-`npm test` runs 14 tests on the real server code with a temporary database. They cover door times, wrong PINs, double booking, waiting for a clean room, staff permissions and daylight saving. `npm run check` looks for code style and common mistakes. GitHub runs both after every change.
+`npm test` runs 20 tests on the real server code with a temporary database. They cover door times, wrong PINs, double booking, waiting for a clean room, staff permissions, the assistant, data deletion and daylight saving. `npm run check` looks for code style and common mistakes. GitHub runs both after every change.
 
 ## Project structure
 
@@ -111,6 +136,8 @@ src/
   door.js     decides whether a door may open
   codes.js    makes PINs and QR codes
   guest.js    guest booking page data
+  assistant.js answers guest questions
+  cleanup.js  deletes old guest details
   staff.js    dashboard actions
   auth.js     passwords and login sessions
   dates.js    time zone calculations
@@ -124,9 +151,10 @@ test/         automatic tests
 
 1. `npx wrangler login` connects your Cloudflare account.
 2. `npx wrangler d1 create innpilot-db` creates the online database. Copy its `database_id` into `wrangler.jsonc`.
-3. `npm run deploy` creates the tables and uploads the project.
-4. `npx wrangler secret put APP_KEY` saves a secret online. Repeat for `SETUP_KEY` and `DOOR_KEY`. Use long random values, not the sample ones.
-5. Open `/staff` and create the owner account right away.
+3. To use AI, remove the `//` before `"ai"` in `wrangler.jsonc`. Cloudflare includes a free daily amount.
+4. `npm run deploy` creates the tables and uploads the project.
+5. `npx wrangler secret put APP_KEY` saves a secret online. Repeat for `SETUP_KEY` and `DOOR_KEY`. Use long random values, not the sample ones.
+6. Open `/staff` and create the owner account right away.
 
 ## Next steps
 
@@ -134,9 +162,11 @@ test/         automatic tests
 - [ ] Test with one real smart lock
 - [ ] Connect a payment provider and an ID verification provider in test mode
 - [ ] Connect a motel booking system
-- [ ] Add password reset and automatic deletion of old guest data
+- [x] Guest assistant with staff handoff
+- [x] Password change and automatic deletion of old guest data
+- [ ] Test the assistant with the live AI model
 
-Some places, including New York City, require front desk staffing. Each location needs a legal review before real use.
+Some places, including New York City, require front desk staffing. Some also require motels to keep guest records for a set time, so check before choosing when details are deleted. Each location needs a legal review before real use.
 
 ## Credits
 

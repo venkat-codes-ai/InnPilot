@@ -15,7 +15,28 @@
         <p id="sub">Keep this page private. It shows your door code.</p>
       </div>
     </header>
-    <main><div id="stay" class="small stack" aria-live="polite"></div></main>
+    <main>
+      <div id="stay" class="small stack" aria-live="polite"></div>
+      <section id="chat" class="small stack" hidden>
+        <h2>Questions?</h2>
+        <p class="dim">
+          Answered by an automatic assistant. Staff reply when it can't help. In an emergency, call 911.
+        </p>
+        <ul id="msgs" aria-live="polite"></ul>
+        <form id="ask">
+          <label
+            >Your question<input
+              name="question"
+              maxlength="300"
+              required
+              autocomplete="off"
+              placeholder="Is parking free?"
+          /></label>
+          <p id="askerr" class="bad" role="alert"></p>
+          <button>Ask</button>
+        </form>
+      </section>
+    </main>
     <script src="/qrcode.js"></script>
     <script type="module" src="/guest.js"></script>
   </body>

@@ -337,3 +337,62 @@ header .brand {
 .brand b {
   font-size: 19px;
 }
+#msgs,
+.plain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+#msgs li {
+  display: grid;
+  gap: 6px;
+}
+.mine,
+.reply {
+  padding: 8px 12px;
+  border-radius: 10px;
+  max-width: 88%;
+  overflow-wrap: anywhere;
+}
+.mine {
+  justify-self: end;
+  background: var(--wall);
+  color: #fff;
+}
+.reply {
+  justify-self: start;
+  border: 1.5px solid var(--line);
+}
+.plain li {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.ask .row {
+  flex: 1 1 260px;
+}
+.ask .row input {
+  flex: 1 1 160px;
+  width: auto;
+}
+
+.plain button {
+  flex: none;
+}
+summary {
+  cursor: pointer;
+  font-size: 24px;
+  font-weight: 700;
+  padding: 10px 0;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 32px;
+  padding-top: 14px;
+}

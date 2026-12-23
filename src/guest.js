@@ -1,4 +1,5 @@
 // The guest's private booking page.
+import { chat } from './assistant.js';
 import { codes } from './codes.js';
 import { HOUR, Stop, sha, one, demo, limit } from './util.js';
 
@@ -24,6 +25,7 @@ export async function guestView(env, id) {
     why: b.why,
     tz: env.TIMEZONE,
     demo: demo(env),
+    chat: await chat(env, id),
   };
   return b.st === 'key' ? { ...v, room: b.room, ...(await codes(env, b)) } : v;
 }

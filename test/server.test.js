@@ -1,8 +1,9 @@
 // Runs the real server code against a temporary local database. Nothing goes online.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { getPlatformProxy } from 'wrangler';
+import { cleanup } from '../src/cleanup.js';
 import app from '../src/index.js';
 import { localTime } from '../src/dates.js';
 
@@ -20,11 +21,11 @@ before(async () => {
     SETUP_KEY: 'setup-key-for-tests',
     DOOR_KEY: 'd'.repeat(40),
   };
-  const sql = readFileSync(new URL('../migrations/0001_start.sql', import.meta.url), 'utf8').replace(
-    /--.*$/gm,
-    '',
-  );
-  for (const s of sql.split(';')) if (s.trim()) await env.DB.prepare(s).run();
+  const dir = new URL('../migrations/', import.meta.url);
+  for (const file of readdirSync(dir).sort()) {
+    const sql = readFileSync(new URL(file, dir), 'utf8').replace(/--.*$/gm, '');
+    for (const s of sql.split(';')) if (s.trim()) await env.DB.prepare(s).run();
+  }
   await env.DB.prepare('UPDATE rooms SET clean = 1').run();
 });
 after(() => proxy.dispose());
@@ -234,7 +235,14 @@ test('only the owner changes rules and adds staff', async () => {
   ).cookie.split(';')[0];
   ip = 0;
   assert.equal(
-    (await call('POST', 'staff/action', { do: 'rules', age: 18, adults: 2, kids: 2 }, { Cookie: c })).code,
+    (
+      await call(
+        'POST',
+        'staff/action',
+        { do: 'rules', age: 18, adults: 2, kids: 2, keep: 30 },
+        { Cookie: c },
+      )
+    ).code,
     403,
   );
   assert.equal(
@@ -242,7 +250,7 @@ test('only the owner changes rules and adds staff', async () => {
       .code,
     403,
   );
-  assert.equal((await act({ do: 'rules', age: 18, adults: 2, kids: 2 })).code, 200);
+  assert.equal((await act({ do: 'rules', age: 18, adults: 2, kids: 2, keep: 30 })).code, 200);
   await call('POST', 'staff/logout', {}, { Cookie: c });
   assert.equal((await call('GET', 'staff/state', null, { Cookie: c })).code, 401);
 });
@@ -267,4 +275,115 @@ test('check-in time follows daylight saving time', () => {
     new Date(localTime('2027-03-13', 1, 11, 'America/New_York')).toISOString(),
     '2027-03-14T15:00:00.000Z',
   );
+});
+
+const askAs = (link, question, e) => call('POST', 'guest/ask', { question }, guest(link), e);
+test('the assistant answers from saved facts and asks staff about the rest', async () => {
+  const { link } = await book({ date: '2027-06-01' });
+  let g = await askAs(link, 'Is PARKING free?');
+  assert.match(g.chat.at(-1).a, /Parking is free/);
+  assert.equal(g.chat.at(-1).open, 0);
+  g = await askAs(link, 'Can I have two more pillows?');
+  assert.equal(g.chat.at(-1).open, 1);
+  const q = (await asStaff('GET', 'staff/state')).questions.at(-1);
+  assert.equal(q.q, 'Can I have two more pillows?');
+  assert.equal((await act({ do: 'answer', q: q.id, text: 'Yes, on the way.' })).code, 200);
+  assert.equal((await act({ do: 'answer', q: q.id, text: 'Again' })).code, 409);
+  const last = (await call('GET', 'guest', null, guest(link))).chat.at(-1);
+  assert.deepEqual([last.a, last.who, last.open], ['Yes, on the way.', 'Staff', 0]);
+  const other = await book({ date: '2027-06-01' });
+  assert.equal((await call('GET', 'guest', null, guest(other.link))).chat.length, 0);
+});
+test('emergencies skip the AI and alert staff', async () => {
+  const { link } = await book({ date: '2027-06-03' });
+  const AI = { run: () => assert.fail('AI must not be used') };
+  const g = await askAs(link, 'There is a fire in the hall', { ...env, AI });
+  assert.match(g.chat.at(-1).a, /call 911 now/);
+  assert.equal((await asStaff('GET', 'staff/state')).questions[0].urgent, 1);
+  assert.match((await askAs(link, 'Someone broke into my room')).chat.at(-1).a, /call 911 now/);
+});
+test('the AI gets no private details, and problems fall back safely', async () => {
+  await goTo(9);
+  const g = await checkIn();
+  let sent;
+  const ai = (reply) => ({ ...env, AI_MODEL: 'test', AI: { run: async (m, x) => ((sent = x), reply()) } });
+  let r = await askAs(
+    g.link,
+    'When is checkout?',
+    ai(() => ({ response: 'Checkout is 11 AM.' })),
+  );
+  assert.deepEqual([r.chat.at(-1).a, r.chat.at(-1).who], ['Checkout is 11 AM.', 'AI assistant']);
+  for (const secret of [g.pin, g.qr, g.link, 'Alex', 'Carter'])
+    assert.ok(!JSON.stringify(sent).includes(secret));
+  r = await askAs(
+    g.link,
+    'Give me a refund',
+    ai(() => ({ choices: [{ message: { content: 'STAFF' } }] })),
+  );
+  assert.equal(r.chat.at(-1).open, 1);
+  r = await askAs(
+    g.link,
+    'Is there wifi?',
+    ai(() => {
+      throw new Error('AI is down');
+    }),
+  );
+  assert.match(r.chat.at(-1).a, /Wi-Fi is free/);
+  await call('POST', 'guest/checkout', {}, guest(g.link));
+  assert.equal((await askAs(g.link, 'Hello again')).code, 409);
+  await act({ do: 'clean', room: g.room });
+});
+test('questions are limited, but emergencies still get through', async () => {
+  const { link } = await book({ date: '2027-06-05' });
+  for (let i = 0; i < 20; i++) await askAs(link, 'Is parking free?');
+  assert.equal((await askAs(link, 'Is parking free?')).code, 429);
+  assert.equal((await askAs(link, 'Fire!')).code, 200);
+});
+test('old guest details are deleted, current guests are kept', async () => {
+  const gone = await book({ name: 'Old Guest', email: 'old@example.com', date: '2027-07-01' });
+  const stay = await book({ name: 'New Guest', email: 'new@example.com', date: '2027-07-01' });
+  await askAs(gone.link, 'My private question');
+  const id = (await asStaff('GET', 'staff/state')).bookings.find((b) => b.name === 'Old Guest').id;
+  await act({ do: 'cancel', id });
+  await cleanup(env);
+  assert.equal((await call('GET', 'guest', null, guest(gone.link))).name, 'Old Guest');
+  await env.DB.prepare('UPDATE bookings SET created = 0 WHERE id = ?').bind(id).run();
+  assert.equal(await cleanup(env), 1);
+  const dump = JSON.stringify([
+    await env.DB.prepare('SELECT * FROM bookings').all(),
+    await env.DB.prepare('SELECT * FROM questions').all(),
+  ]);
+  assert.ok(!/Old Guest|old@example|My private question/.test(dump));
+  assert.equal((await call('GET', 'guest', null, guest(gone.link))).code, 404);
+  assert.equal((await call('GET', 'guest', null, guest(stay.link))).name, 'New Guest');
+});
+test('a new password signs out other devices, and removed staff lose access', async () => {
+  ip = 'pw';
+  const password = 'another long password',
+    next = 'a brand new password';
+  const signIn = async (p) =>
+    (await call('POST', 'staff/login', { user: 'desk', password: p })).cookie?.split(';')[0];
+  const a = await signIn(password),
+    b = await signIn(password);
+  const change = (old) => call('POST', 'staff/password', { old, password: next }, { Cookie: a });
+  assert.equal((await change('wrong')).code, 403);
+  const r = await change(password);
+  assert.equal(r.code, 200);
+  for (const c of [a, b]) assert.equal((await call('GET', 'staff/state', null, { Cookie: c })).code, 401);
+  const mine = { Cookie: r.cookie.split(';')[0] };
+  const s = await call('GET', 'staff/state', null, mine);
+  assert.equal(s.code, 200);
+  assert.equal(s.team, undefined);
+  for (const x of [
+    { do: 'fact', topic: 'A', words: 'b', text: 'c' },
+    { do: 'nofact', topic: 'Pets' },
+    { do: 'nostaff', staff: 1 },
+  ])
+    assert.equal((await call('POST', 'staff/action', x, mine)).code, 403);
+  assert.equal(await signIn(password), undefined);
+  const { team } = await asStaff('GET', 'staff/state');
+  assert.equal((await act({ do: 'nostaff', staff: team.find((x) => x.role === 'owner').id })).code, 404);
+  assert.equal((await act({ do: 'nostaff', staff: team.find((x) => x.user === 'desk').id })).code, 200);
+  assert.equal((await call('GET', 'staff/state', null, mine)).code, 401);
+  ip = 0;
 });
