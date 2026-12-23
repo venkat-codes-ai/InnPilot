@@ -1,4 +1,5 @@
 // Actions on the staff dashboard.
+import { answerQuestion, saveFact, deleteFact } from './assistant.js';
 import { sweep, finish } from './rooms.js';
 import { OPEN, HOUR, Stop, need, random, sha, text, whole, one, run, demo, timeNow, note } from './util.js';
 
@@ -62,11 +63,36 @@ export async function staffAction(env, me, d) {
         age: whole(d.age, 18, 25, 'Minimum age'),
         adults: whole(d.adults, 1, 6, 'Adults'),
         kids: whole(d.kids, 0, 6, 'Kids'),
+        keep: whole(d.keep, 1, 730, 'Days to keep guest details'),
       };
       await env.DB.batch(
         Object.entries(r).map(([k, v]) => env.DB.prepare('UPDATE settings SET v = ? WHERE k = ?').bind(v, k)),
       );
-      await say(`Changed rules: age ${r.age}, adults ${r.adults}, kids ${r.kids}.`);
+      await say(
+        `Changed rules: age ${r.age}, adults ${r.adults}, kids ${r.kids}, keep guest details ${r.keep} days.`,
+      );
+      break;
+    }
+    case 'answer':
+      await answerQuestion(env, me, d, say);
+      break;
+    case 'fact':
+      await saveFact(env, me, d, say);
+      break;
+    case 'nofact':
+      await deleteFact(env, me, d, say);
+      break;
+    case 'nostaff': {
+      need(me.role === 'owner', 403, 'Only the owner can remove staff.');
+      const s = Number.isInteger(d.staff)
+        ? await one(env, "SELECT id, user FROM staff WHERE id = ? AND role <> 'owner'", d.staff)
+        : null;
+      need(s, 404, 'That staff account was not found.');
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM sessions WHERE staff_id = ?').bind(s.id),
+        env.DB.prepare('DELETE FROM staff WHERE id = ?').bind(s.id),
+      ]);
+      await say(`Removed staff account ${s.user}.`);
       break;
     }
     case 'clock':

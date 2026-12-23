@@ -1,5 +1,5 @@
 // Staff passwords and login sessions.
-import { SESSION, enc, need, hex, random, sha, text, one, run } from './util.js';
+import { SESSION, enc, need, hex, random, sha, same, text, one, run } from './util.js';
 
 export async function hashPassword(password, salt) {
   const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
@@ -18,6 +18,17 @@ export async function newStaff(d) {
   need(password.length >= 12 && password.length <= 200, 400, 'Password needs at least 12 characters.');
   const salt = random();
   return [user, salt, await hashPassword(password, salt)];
+}
+export async function changePassword(env, me, d) {
+  const s = await one(env, 'SELECT salt, hash FROM staff WHERE id = ?', me.id),
+    old = typeof d.old === 'string' ? d.old.slice(0, 200) : '';
+  need(await same(await hashPassword(old, s.salt), s.hash), 403, 'Your current password is wrong.');
+  const [, salt, hash] = await newStaff({ user: me.user, password: d.password });
+  // signs out every other device that used the old password
+  await env.DB.batch([
+    env.DB.prepare('UPDATE staff SET salt = ?, hash = ? WHERE id = ?').bind(salt, hash, me.id),
+    env.DB.prepare('DELETE FROM sessions WHERE staff_id = ?').bind(me.id),
+  ]);
 }
 export async function startSession(env, id, secure) {
   const token = random();

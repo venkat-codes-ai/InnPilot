@@ -1,8 +1,22 @@
 import { $, api, esc, when } from './common.js';
 const box = $('stay'),
   link = () => location.hash.slice(1);
-let last = '';
-function show(g) {
+let last = '',
+  lastChat = '';
+function showChat(g) {
+  $('chat').hidden = ['out', 'no'].includes(g.st);
+  const s = JSON.stringify(g.chat);
+  if (s === lastChat) return;
+  lastChat = s;
+  $('msgs').innerHTML = g.chat
+    .map(
+      (m) =>
+        `<li><p class="mine">${esc(m.q)}</p><p class="reply"><span class="dim">${esc(m.who)}</span><br>${esc(m.a)}</p></li>`,
+    )
+    .join('');
+}
+function show({ chat, ...g }) {
+  showChat({ chat, st: g.st });
   const s = JSON.stringify(g);
   if (s === last) return;
   last = s;
@@ -37,6 +51,7 @@ async function load() {
   } catch (e) {
     if (!last || e.code === 404) {
       last = '';
+      $('chat').hidden = true;
       box.innerHTML = `<h2>Can't open this booking</h2><p class="bad">${esc(e.message)}</p>`;
     }
   }
@@ -49,6 +64,22 @@ box.addEventListener('submit', async (e) => {
     show(await api('guest/' + e.target.dataset.do, Object.fromEntries(new FormData(e.target)), link()));
   } catch (x) {
     $('err').textContent = x.message;
+  } finally {
+    b.disabled = false;
+  }
+});
+$('ask').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target,
+    b = f.querySelector('button');
+  b.disabled = true;
+  $('askerr').textContent = '';
+  try {
+    show(await api('guest/ask', Object.fromEntries(new FormData(f)), link()));
+    f.reset();
+    $('msgs').lastElementChild?.scrollIntoView({ block: 'nearest' });
+  } catch (x) {
+    $('askerr').textContent = x.message;
   } finally {
     b.disabled = false;
   }
