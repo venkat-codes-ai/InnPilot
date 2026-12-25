@@ -21,6 +21,7 @@ Motel guests often book and pay online, then still wait at the front desk to sho
 | Signs the guest card | Locks after 5 wrong tries | Replaces codes and checks guests out |
 | Gets a room number and code | Reports extra people | Reads the activity log |
 | Asks the assistant a question | | Replies when the assistant can't help |
+| | | Sees rooms booked and income in reports |
 
 ![Staff dashboard](docs/dashboard.png)
 
@@ -69,6 +70,12 @@ flowchart TD
 
 AI is off by default. The section on putting it online shows how to turn it on. The AI path is tested with a stand-in model, not yet with the live one.
 
+## Public demo
+
+With `DEMO_MODE` on, the staff page has an **Explore the demo** button. It opens the dashboard with sample guests and no password. The demo account can't change rules, assistant answers or staff accounts. Online, all bookings and messages are replaced with fresh samples once a day.
+
+![Reports on the staff dashboard](docs/reports.png)
+
 ## Problems I focused on
 
 | Problem | Solution |
@@ -82,6 +89,7 @@ AI is off by default. The section on putting it online shows how to turn it on. 
 | A guest tries to trick the AI into revealing a door code | The AI never receives codes and has no tools |
 | Old guest details pile up | Names, emails and questions are deleted automatically after 30 days, or a time the owner chooses |
 | A staff password leaks | Changing it signs out every other device |
+| Demo visitors change or keep other people's data | They get a limited role, and the server resets the data every day |
 | Checkout time shifts with daylight saving | Times are calculated in the motel's own time zone |
 
 ## Built with
@@ -125,7 +133,7 @@ npm test
 npm run check
 ```
 
-`npm test` runs 20 tests on the real server code with a temporary database. They cover door times, wrong PINs, double booking, waiting for a clean room, staff permissions, the assistant, data deletion and daylight saving. `npm run check` looks for code style and common mistakes. GitHub runs both after every change.
+`npm test` runs 23 tests on the real server code with a temporary database. They cover door times, wrong PINs, double booking, waiting for a clean room, staff permissions, the assistant, data deletion, the public demo, reports and daylight saving. `npm run check` looks for code style and common mistakes. GitHub runs both after every change.
 
 ## Project structure
 
@@ -138,6 +146,8 @@ src/
   guest.js    guest booking page data
   assistant.js answers guest questions
   cleanup.js  deletes old guest details
+  demo.js     sample guests and the daily demo reset
+  report.js   rooms booked and income for each night
   staff.js    dashboard actions
   auth.js     passwords and login sessions
   dates.js    time zone calculations
@@ -156,6 +166,8 @@ test/         automatic tests
 5. `npx wrangler secret put APP_KEY` saves a secret online. Repeat for `SETUP_KEY` and `DOOR_KEY`. Use long random values, not the sample ones.
 6. Open `/staff` and create the owner account right away.
 
+Demo mode deletes all bookings once a day. Turn it off before keeping any real data.
+
 ## Next steps
 
 - [ ] Email each guest their private check-in link
@@ -164,6 +176,7 @@ test/         automatic tests
 - [ ] Connect a motel booking system
 - [x] Guest assistant with staff handoff
 - [x] Password change and automatic deletion of old guest data
+- [x] Public demo and reports
 - [ ] Test the assistant with the live AI model
 
 Some places, including New York City, require front desk staffing. Some also require motels to keep guest records for a set time, so check before choosing when details are deleted. Each location needs a legal review before real use.

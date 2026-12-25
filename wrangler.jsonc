@@ -14,7 +14,8 @@
   "vars": {
     "AI_MODEL": "@cf/ibm-granite/granite-4.0-h-micro",
     "TIMEZONE": "America/New_York",
-    // "on" allows sample payments, sample ID checks and the test clock. Never use it for real guests.
+    // "on" allows sample payments, sample ID checks, the test clock and the public demo.
+    // Online, it also deletes all bookings once a day. Never use it for real guests.
     "DEMO_MODE": "on"
   }
 }

@@ -3,6 +3,8 @@ import { answerQuestion, saveFact, deleteFact } from './assistant.js';
 import { sweep, finish } from './rooms.js';
 import { OPEN, HOUR, Stop, need, random, sha, text, whole, one, run, demo, timeNow, note } from './util.js';
 
+const MAX_CLOCK = 30 * 24 * HOUR;
+
 export async function staffAction(env, me, d) {
   const t = await timeNow(env),
     b = Number.isInteger(d.id) ? await one(env, 'SELECT * FROM bookings WHERE id = ?', d.id) : null;
@@ -98,12 +100,19 @@ export async function staffAction(env, me, d) {
     case 'clock':
       need(demo(env), 403, 'The test clock is only for demo mode.');
       if (d.hours === 0) await run(env, "UPDATE settings SET v = 0 WHERE k = 'clock'");
-      else
-        await run(
-          env,
-          "UPDATE settings SET v = v + ? WHERE k = 'clock'",
-          whole(d.hours, 1, 24, 'Hours') * HOUR,
+      else {
+        const more = whole(d.hours, 1, 24, 'Hours') * HOUR;
+        need(
+          await run(
+            env,
+            "UPDATE settings SET v = v + ?1 WHERE k = 'clock' AND v + ?1 <= ?2",
+            more,
+            MAX_CLOCK,
+          ),
+          409,
+          'The test clock is 30 days ahead. Reset it first.',
         );
+      }
       break;
     default:
       throw new Stop(400, 'Unknown action.');
